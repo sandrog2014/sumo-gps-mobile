@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SUMO GPS</title>
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #eef3f8;
+  text-align: center;
+  padding: 20px;
+}
+main {
+  background: white;
+  padding: 20px;
+  border-radius: 15px;
+  max-width: 450px;
+  margin: auto;
+}
+button {
+  padding: 15px;
+  margin: 8px;
+  font-size: 18px;
+  border: none;
+  border-radius: 8px;
+  background: #1769aa;
+  color: white;
+}
+button:disabled { background: #999; }
+#stato { font-weight: bold; }
+</style>
+</head>
+
+<body>
+<main>
+<h2>SUMO GPS</h2>
+<p>Prototipo sperimentale di rilevamento del traffico</p>
+
+<button id="avvia">AVVIA GPS</button>
+<button id="termina" disabled>TERMINA</button>
+<button id="esporta" disabled>ESPORTA CSV</button>
+
+<p id="stato">In attesa</p>
+<p>Punti acquisiti: <span id="punti">0</span></p>
+<p>Velocità: <span id="velocita">--</span> km/h</p>
+<p>Precisione GPS: <span id="precisione">--</span> m</p>
+
+<p><small>
+I dati rimangono temporaneamente nel browser.
+Non vengono inviati automaticamente.
+Non utilizzare i comandi durante la guida.
+</small></p>
+</main>
+
+<script>
+let registrazione = null;
+let dati = [];
+
+const stato = document.getElementById("stato");
+const avvia = document.getElementById("avvia");
+const termina = document.getElementById("termina");
+const esporta = document.getElementById("esporta");
+
+avvia.onclick = function() {
+  if (!navigator.geolocation || !window.isSecureContext) {
+    stato.textContent = "Serve una connessione HTTPS.";
+    return;
+  }
+
+  dati = [];
+  document.getElementById("punti").textContent = "0";
+  esporta.disabled = true;
+  avvia.disabled = true;
+  termina.disabled = false;
+
+  stato.textContent = "Richiesta posizione GPS...";
+
+  registrazione = navigator.geolocation.watchPosition(
+    function(posizione) {
+      const c = posizione.coords;
+
+      dati.push({
+        ora: new Date(posizione.timestamp).toISOString(),
+        lat: c.latitude,
+        lon: c.longitude,
+        velocita: c.speed === null ? "" : c.speed * 3.6,
+        precisione: c.accuracy
+      });
+
+      document.getElementById("punti").textContent = dati.length;
+      document.getElementById("velocita").textContent =
+        c.speed === null ? "--" : (c.speed * 3.6).toFixed(1);
+      document.getElementById("precisione").textContent =
+        c.accuracy.toFixed(1);
+
+      stato.textContent = "Registrazione attiva";
+    },
+    function(errore) {
+      stato.textContent = "Errore GPS: " + errore.message;
+      if (errore.code === 1) {
+        navigator.geolocation.clearWatch(registrazione);
+        registrazione = null;
+        avvia.disabled = false;
+        termina.disabled = true;
+      }
+    },
+    {
+      enableHighAccuracy: true,
+      maximumAge: 0,
+      timeout: 20000
+    }
+  );
+};
+
+termina.onclick = function() {
+  if (registrazione !== null) {
+    navigator.geolocation.clearWatch(registrazione);
+    registrazione = null;
+  }
+  avvia.disabled = false;
+  termina.disabled = true;
+  esporta.disabled = dati.length === 0;
+  stato.textContent = "Registrazione terminata";
+};
+
+esporta.onclick = function() {
+  if (dati.length === 0) return;
+
+  let csv = "ora,latitudine,longitudine,velocita_kmh,precisione_m\n";
+
+  dati.forEach(p => {
+    csv += [
+      p.ora, p.lat, p.lon, p.velocita, p.precisione
+    ].join(",") + "\n";
+  });
+
+  const blob = new Blob([csv], {type: "text/csv;charset=utf-8"});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.download = "rilevamento_sumo.csv";
+  link.click();
+
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+</script>
+</body>
+</html>
